@@ -1,0 +1,50 @@
+name: Pencarian i009 17 (EO-sandwich)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  gen:
+    runs-on: ubuntu-latest
+    outputs:
+      slices: ${{ steps.gen.outputs.slices }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: gen
+        run: echo "slices=$(jq -c '.slices' slices.json)" >> "$GITHUB_OUTPUT"
+
+  search:
+    needs: gen
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      max-parallel: 21
+      matrix:
+        slice: ${{ fromJSON(needs.gen.outputs.slices) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Jalankan irisan ${{ matrix.slice.frame }} da=${{ matrix.slice.da }}
+        run: >
+          node engine/run_slice.mjs
+          --frame "${{ matrix.slice.frame }}"
+          --da "${{ matrix.slice.da }}"
+          --cap "${{ matrix.slice.cap }}"
+          --out "result-${{ matrix.slice.frame }}-da${{ matrix.slice.da }}.json"
+      - name: Unggah hasil
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: result-${{ matrix.slice.frame }}-da${{ matrix.slice.da }}
+          path: result-${{ matrix.slice.frame }}-da${{ matrix.slice.da }}.json
+          retention-days: 7
+      - name: Sinyal temuan
+        run: |
+          if grep -q '"status": "found"' "result-${{ matrix.slice.frame }}-da${{ matrix.slice.da }}.json"; then
+            echo "::error::FOUND_17 frame=${{ matrix.slice.frame }} da=${{ matrix.slice.da }} — SOLUSI 17 KETEMU, lihat artifact hasil job ini!"
+            exit 1
+          fi
+          echo "Tidak ada temuan pada irisan ini."
